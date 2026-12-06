@@ -1,0 +1,128 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: #f4f1ea;
+  color: #2b2620;
+}
+
+#app {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+header h1 {
+  margin: 0 0 4px;
+  font-size: 28px;
+  letter-spacing: 0.5px;
+}
+
+.progress {
+  margin: 0 0 16px;
+  color: #6b6353;
+  font-size: 14px;
+}
+
+.card {
+  background: #fffdf8;
+  border: 1px solid #e2dcc9;
+  border-radius: 10px;
+  padding: 24px;
+  box-shadow: 0 2px 6px rgba(43, 38, 32, 0.06);
+}
+
+.question {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 16px;
+}
+
+#answer-area {
+  margin-bottom: 16px;
+}
+
+.difficulty {
+  display: inline-block;
+  margin-bottom: 16px;
+  font-size: 14px;
+  color: #6b6353;
+}
+
+.difficulty select {
+  margin-left: 6px;
+  font-size: 14px;
+  padding: 4px 6px;
+  border: 1px solid #c9c0a8;
+  border-radius: 6px;
+  background: #fffdf8;
+}
+
+.option {
+  display: block;
+  margin: 6px 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.option input {
+  margin-right: 8px;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+button {
+  font-size: 16px;
+  padding: 8px 18px;
+  border: 1px solid #8a7f63;
+  border-radius: 6px;
+  background: #2b2620;
+  color: #fffdf8;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.feedback {
+  min-height: 22px;
+  margin: 12px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.feedback.correct {
+  color: #2e7d32;
+}
+
+.feedback.incorrect {
+  color: #b3261e;
+}
+
+.fact {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  background: #f0ead6;
+  border-left: 3px solid #8a7f63;
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+#score-screen h2 {
+  margin-top: 0;
+}
+
+#missed-text {
+  color: #6b6353;
+  font-size: 14px;
+}

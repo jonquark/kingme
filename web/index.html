@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KingMe — Monarchs Quiz</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <header>
+    <h1>KingMe</h1>
+    <p id="progress" class="progress"></p>
+    <label class="difficulty">Difficulty
+      <select id="difficulty">
+        <option value="easy">Easy</option>
+        <option value="mixed" selected>Mixed</option>
+        <option value="hard">Hard</option>
+      </select>
+    </label>
+  </header>
+
+  <section id="quiz-screen" class="card">
+    <p id="question-text" class="question"></p>
+    <div id="answer-area"></div>
+    <div class="buttons">
+      <button id="check-btn" type="button">Check</button>
+      <button id="next-btn" type="button" hidden>Next</button>
+    </div>
+    <p id="feedback" class="feedback"></p>
+    <p id="fact" class="fact" hidden></p>
+  </section>
+
+  <section id="score-screen" class="card" hidden>
+    <h2>Round complete</h2>
+    <p id="score-text"></p>
+    <p id="missed-text"></p>
+    <div class="buttons">
+      <button id="restart-btn" type="button">Review again</button>
+    </div>
+  </section>
+</main>
+<script src="monarchs.js"></script>
+<script src="options.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
