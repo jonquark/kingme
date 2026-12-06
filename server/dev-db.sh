@@ -1,11 +1,18 @@
 #!/bin/sh
-# Start a local dev PostgreSQL cluster for KingMe and apply the schema.
-# The cluster lives in /tmp/kingme-pg (throwaway dev data); on Clever Cloud
-# the same schema.sql is applied to the shared instance, schema `kingme`.
+# Start (or stop) a local dev PostgreSQL cluster for KingMe and apply the schema.
+# Usage: dev-db.sh [stop]
+# The cluster lives in /tmp/kingme-pg (throwaway dev data, persists across
+# stops); on Clever Cloud the same schema.sql is applied to the shared
+# instance, schema `kingme`.
 set -eu
 
 PGDIR=/tmp/kingme-pg
 PORT=5433
+
+if [ "${1:-}" = "stop" ]; then
+  pg_ctl -D "$PGDIR/data" stop
+  exit 0
+fi
 
 if [ ! -d "$PGDIR/data" ]; then
   mkdir -p "$PGDIR"
