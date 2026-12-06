@@ -1,6 +1,7 @@
 // KingMe quiz engine — plain review loop, no scheduling.
 // All questions are multiple choice; options come from options.js (KingMeOptions).
-// Depends on MONARCHS from monarchs.js and KingMeOptions from options.js.
+// The monarch dataset is served by the backend (GET /api/monarchs); graded
+// answers are synced back (POST /api/reviews). Depends on KingMeOptions.
 (function () {
   "use strict";
 
@@ -28,6 +29,7 @@
   };
 
   var state = {
+    monarchs: [],       // loaded from GET /api/monarchs
     queue: [],          // shuffled monarchs
     index: 0,
     question: null,     // { monarch, type, expected, prompt, answerText, options }
@@ -92,7 +94,7 @@
       q.expected = monarch.house;
       q.answerText = monarch.house;
     }
-    q.options = KingMeOptions.for(q, MONARCHS, currentMode());
+    q.options = KingMeOptions.for(q, state.monarchs, currentMode());
     return q;
   }
 
@@ -163,6 +165,24 @@
       els.fact.textContent = "Fact: " + facts[Math.floor(Math.random() * facts.length)];
       els.fact.hidden = false;
     }
+
+    syncReview(q, ok);
+  }
+
+  // Persist the graded answer to the backend (fire-and-forget; the quiz
+  // loop never blocks on the network).
+  function syncReview(q, ok) {
+    fetch("/api/reviews", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        monarch_id: q.monarch.id,
+        question_type: q.type,
+        correct: ok
+      })
+    }).catch(function (err) {
+      console.warn("Failed to sync review:", err);
+    });
   }
 
   function next() {
@@ -186,7 +206,7 @@
   }
 
   function startRound() {
-    state.queue = shuffle(MONARCHS).slice(0, ROUND_SIZE);
+    state.queue = shuffle(state.monarchs).slice(0, ROUND_SIZE);
     state.index = 0;
     state.correct = 0;
     state.total = 0;
@@ -209,5 +229,16 @@
   // Debug/testing handle.
   window.KingMe = { state: state, grade: grade, next: next, startRound: startRound, makeQuestion: makeQuestion };
 
-  startRound();
+  // Monarchs come from the backend so the web app and the review database
+  // share one dataset (seeded from data/monarchs.json).
+  fetch("/api/monarchs")
+    .then(function (res) { return res.json(); })
+    .then(function (monarchs) {
+      state.monarchs = monarchs;
+      startRound();
+    })
+    .catch(function (err) {
+      els.questionText.textContent = "Could not load monarchs from the server. Is kingme-server running?";
+      console.error(err);
+    });
 })();

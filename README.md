@@ -37,14 +37,30 @@ Monarchs of England spaced-repetition quiz app. First software project of 2027, 
 
 ## Getting started on your laptop
 
-Suggested repo layout for Phase 1:
+Repo layout:
 
 ```
 kingme/
-  README.md          <- rename or replace this file
-  data/monarchs.json <- the closed monarch dataset (seed here)
-  web/               <- PWA frontend
-  server/            <- backend (shared stack: Rust? match wsw + French app)
+  README.md
+  data/monarchs.json <- the closed monarch dataset (seed source of truth)
+  web/               <- PWA frontend (served by the backend)
+  server/            <- Rust (axum) + PostgreSQL backend
+    schema.sql       <- applied to schema `kingme` on the shared instance
+    dev-db.sh        <- local throwaway Postgres cluster for development
 ```
 
-First milestone: quiz loop works end-to-end against a hardcoded monarch list, no scheduling, no deployment.
+Run it:
+
+```sh
+server/dev-db.sh                 # start local Postgres on port 5433, apply schema
+cd server && cargo run           # serves web/ + API on http://127.0.0.1:8080
+```
+
+API (single user "jon" for now; schema is multi-user-ready):
+
+- `GET /api/monarchs` — full monarch dataset (seeded from `data/monarchs.json` on startup)
+- `GET /api/reviews` — per-monarch review state (reps/lapses/due/scheduler_state)
+- `POST /api/reviews` — `{monarch_id, question_type, correct}`; upserts review state
+
+Phase 1 milestone done: the quiz loop runs end-to-end against the database-backed
+monarch list and persists every graded answer. FSRS scheduling is Phase 2.
