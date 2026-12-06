@@ -8,10 +8,16 @@
 // Single user for now (user id 1, "jon"); the schema is multi-user-ready.
 // FSRS scheduling lands in Phase 2; until then a review just bumps
 // reps/lapses and sets last_review/due to now.
+//
+// API guard: when KINGME_API_TOKEN is set, /api/* requires
+// `Authorization: Bearer <token>`. The PWA gets the token from /config.js.
+// This is a drive-by-write guard, not real auth — the served JS is public, so
+// anyone determined can read the token. Real per-user auth is a later phase.
+// When the variable is unset (local dev), the API is open.
 
 use axum::{
     extract::State,
-    http::{header, StatusCode, Uri},
+    http::{header, HeaderMap, StatusCode, Uri},
     response::{IntoResponse, Response},
     routing::get,
     Json, Router,
@@ -27,6 +33,19 @@ use tokio_postgres::NoTls;
 struct AppState {
     db: Mutex<tokio_postgres::Client>,
     web_dir: PathBuf,
+    api_token: Option<String>,
+}
+
+// Returns true when the request may use the API.
+fn authorized(state: &AppState, headers: &HeaderMap) -> bool {
+    match &state.api_token {
+        None => true,
+        Some(token) => headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .map(|v| v == format!("Bearer {token}"))
+            .unwrap_or(false),
+    }
 }
 
 #[derive(Deserialize)]
@@ -40,8 +59,12 @@ const USER_ID: i64 = 1;
 
 #[tokio::main]
 async fn main() {
-    let database_url =
-        std::env::var("DATABASE_URL").unwrap_or_else(|_| "host=/tmp/kingme-pg port=5433 user=jon dbname=kingme".to_string());
+    // Clever Cloud injects POSTGRESQL_ADDON_URI; locally we use DATABASE_URL
+    // or fall back to the dev cluster socket.
+    let database_url = std::env::var("DATABASE_URL")
+        .or_else(|_| std::env::var("POSTGRESQL_ADDON_URI"))
+        .unwrap_or_else(|_| "host=/tmp/kingme-pg port=5433 user=jon dbname=kingme".to_string());
+    // Clever Cloud sets PORT and expects the app to listen on 0.0.0.0.
     let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8080);
 
     let (client, conn) = tokio_postgres::connect(&database_url, NoTls)
@@ -59,7 +82,8 @@ async fn main() {
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web"));
 
-    let state = Arc::new(AppState { db: Mutex::new(client), web_dir });
+    let api_token = std::env::var("KINGME_API_TOKEN").ok().filter(|t| !t.is_empty());
+    let state = Arc::new(AppState { db: Mutex::new(client), web_dir, api_token });
 
     let app = Router::new()
         .route("/api/monarchs", get(get_monarchs))
@@ -67,21 +91,18 @@ async fn main() {
         .fallback(serve_static)
         .with_state(state.clone());
 
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
     println!("KingMe server listening on http://{addr} (web dir: {})", state.web_dir.display());
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }
 
-// Seed the monarchs table from data/monarchs.json (idempotent).
+// Seed the monarchs table from data/monarchs.json (idempotent). The dataset
+// is closed and curated, so it is embedded at compile time — the deployed
+// binary is self-contained and needs no data file at runtime.
 async fn seed_monarchs(client: &tokio_postgres::Client) {
-    let path = std::env::var("KINGME_DATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/monarchs.json"));
-    let raw = tokio::fs::read_to_string(&path)
-        .await
-        .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-    let monarchs: Vec<Value> = serde_json::from_str(&raw).expect("data/monarchs.json is not valid JSON");
+    let raw = include_str!("../../data/monarchs.json");
+    let monarchs: Vec<Value> = serde_json::from_str(raw).expect("data/monarchs.json is not valid JSON");
     for m in &monarchs {
         client
             .execute(
@@ -105,7 +126,10 @@ async fn seed_monarchs(client: &tokio_postgres::Client) {
     println!("seeded {} monarchs into kingme.monarchs", monarchs.len());
 }
 
-async fn get_monarchs(State(state): State<Arc<AppState>>) -> Response {
+async fn get_monarchs(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !authorized(&state, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     let db = state.db.lock().await;
     let rows = db
         .query(
@@ -120,7 +144,10 @@ async fn get_monarchs(State(state): State<Arc<AppState>>) -> Response {
     Json(monarchs).into_response()
 }
 
-async fn get_reviews(State(state): State<Arc<AppState>>) -> Response {
+async fn get_reviews(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if !authorized(&state, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     let db = state.db.lock().await;
     let rows = db
         .query(
@@ -148,8 +175,12 @@ async fn get_reviews(State(state): State<Arc<AppState>>) -> Response {
 
 async fn post_review(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     Json(input): Json<ReviewIn>,
 ) -> Result<Json<Value>, StatusCode> {
+    if !authorized(&state, &headers) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
     let db = state.db.lock().await;
     db.execute(
         "INSERT INTO kingme.review_state (user_id, monarch_id, reps, lapses, last_review, due)
@@ -182,6 +213,16 @@ async fn serve_static(State(state): State<Arc<AppState>>, uri: Uri) -> Response 
     let mut path = uri.path().trim_start_matches('/').to_string();
     if path.is_empty() {
         path = "index.html".to_string();
+    }
+    // Served to anyone; the token in it is public by necessity (see header
+    // comment). It only keeps casual non-browser clients off the API.
+    if path == "config.js" {
+        let token = state.api_token.clone().unwrap_or_default();
+        return (
+            [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+            format!("window.KINGME_API_TOKEN = {token:?};\n"),
+        )
+            .into_response();
     }
     // Prevent path traversal.
     if path.split('/').any(|seg| seg == "..") {

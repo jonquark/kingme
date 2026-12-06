@@ -169,10 +169,21 @@
     syncReview(q, ok);
   }
 
+  // API calls go through apiFetch so the bearer token from /config.js is
+  // attached when the server has KINGME_API_TOKEN set (see server/src/main.rs).
+  function apiFetch(path, options) {
+    options = options || {};
+    options.headers = Object.assign({}, options.headers);
+    if (window.KINGME_API_TOKEN) {
+      options.headers["Authorization"] = "Bearer " + window.KINGME_API_TOKEN;
+    }
+    return fetch(path, options);
+  }
+
   // Persist the graded answer to the backend (fire-and-forget; the quiz
   // loop never blocks on the network).
   function syncReview(q, ok) {
-    fetch("/api/reviews", {
+    apiFetch("/api/reviews", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -231,7 +242,7 @@
 
   // Monarchs come from the backend so the web app and the review database
   // share one dataset (seeded from data/monarchs.json).
-  fetch("/api/monarchs")
+  apiFetch("/api/monarchs")
     .then(function (res) { return res.json(); })
     .then(function (monarchs) {
       state.monarchs = monarchs;
