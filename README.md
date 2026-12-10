@@ -64,3 +64,49 @@ API (single user "jon" for now; schema is multi-user-ready):
 
 Phase 1 milestone done: the quiz loop runs end-to-end against the database-backed
 monarch list and persists every graded answer. FSRS scheduling is Phase 2.
+
+
+
+# Notes on deploying to clever Cloud using WebUI
+Create a new application... if the link to existing repo isn't there, go to your profile and unlink and relink.
+
+Choose the repo and say rust.... 
+For size XS seems to work  - nano seems to hang.... so it'll be expensive to have many of these...
+But according to the docs you can use a different size for the build and run:
+https://www.clever.cloud/developers/doc/manage/#dedicated-build-instance
+```
+clever scale --flavor nano --build-flavor M
+```
+
+For location choose Roubaix France (not Roubasix HDS)
+then try and stop any deploys in progress as it won't work yet.
+Go to the environment variables tab and set:
+
+```
+CC_APP_FOLDER=server
+KINGME_API_TOKEN = (the output of  openssl rand -hex 32)
+```
+
+In the "service dependencies" link to the abroo database.
+
+Once uyou have the env vars and the link to the DB you can try and start
+
+If when you try to deploy you see:
+```
+[ERROR] You provided invalid application data
+```
+Then the onlysolution I've found is to delete the app and recreate.
+
+# Notes on deploying to clever Cloud using clever cli:
+```
+clever create --type rust kingme --github jonquark/kingme --region rbx
+#Should be able to have different sizes for build and run:
+#clever scale --flavor nano --build-flavor M #M  = medium but you can't use the long name
+#Doesn't seem to work so whilst dev, seems to build:
+clever scale --flavor S  --build-flavor M
+clever env set CC_APP_FOLDER "server"
+clever env set KINGME_API_TOKEN "$(openssl rand -hex 32)"
+clever service link-addon abroo-firsttestdb 
+clever status
+clever rebuild
+```
