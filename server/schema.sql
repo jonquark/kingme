@@ -6,10 +6,27 @@
 CREATE SCHEMA IF NOT EXISTS kingme;
 
 CREATE TABLE IF NOT EXISTS kingme.users (
-  id         BIGSERIAL PRIMARY KEY,
-  name       TEXT NOT NULL UNIQUE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  id            BIGSERIAL PRIMARY KEY,
+  name          TEXT NOT NULL UNIQUE,          -- human-readable display name
+  email         TEXT UNIQUE,                   -- login identifier (nullable only for the seed row)
+  password_hash TEXT,                          -- Argon2id PHC string; NULL until password set
+  hash_algo     TEXT,                          -- 'argon2id' — mirrors the PHC id; audit/migration handle
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Server-side login sessions. token_hash is the hex SHA-256 of the opaque
+-- cookie token (raw token never stored); csrf_token is the per-session
+-- synchronizer token sent back as X-CSRF-Token on non-GET /api requests.
+CREATE TABLE IF NOT EXISTS kingme.sessions (
+  token_hash CHAR(64) PRIMARY KEY,
+  user_id    BIGINT NOT NULL REFERENCES kingme.users(id) ON DELETE CASCADE,
+  csrf_token CHAR(64) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user_idx   ON kingme.sessions (user_id);
+CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON kingme.sessions (expires_at);
 
 -- Closed, curated monarch dataset, seeded from data/monarchs.json.
 -- Dates/reign kept as JSONB matching the shape of data/monarchs.json.
